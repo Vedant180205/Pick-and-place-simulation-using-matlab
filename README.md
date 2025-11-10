@@ -1,4 +1,3 @@
-````markdown
 # 🤖 Smooth Puma Pick-and-Place Simulation (MATLAB)
 
 This repository hosts a MATLAB script that simulates a typical pick-and-place operation using the **Puma 560** industrial robot model, leveraging the Robotics System Toolbox. The trajectory is generated using smooth, trapezoidal velocity profiles in joint space, ensuring realistic and executable motion.
@@ -43,7 +42,7 @@ The key to the pick-and-place task is defining joint configurations ($\mathbf{q}
 qHome           = [0 pi/3 -3*pi/2 0 pi/6 0];
 % ... other waypoints (qApproachPick, qPick, qLift, qApproachPlace, qPlace)
 waypoints = [qHome; qApproachPick; qPick; qLift; qApproachPlace; qPlace; qHome];
-````
+
 
 ### 2\. Trajectory Generation
 
