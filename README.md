@@ -1,5 +1,3 @@
-## 2\. README.md (File Content)
-
 ````markdown
 # 🤖 Smooth Puma Pick-and-Place Simulation (MATLAB)
 
