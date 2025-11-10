@@ -1,0 +1,144 @@
+% --- File: SmoothPumaPickPlace.m ---
+% Smooth Pick-and-Place Simulation for Puma 560 with Object Attached
+
+clear; clc;
+
+% Load Puma 560 robot model
+puma = loadrobot('puma560','DataFormat','row');
+% Alternative using the 'axis' function (replace the 3 xlim/ylim/zlim lines)
+%axis([-X_LIMIT, X_LIMIT, -Y_LIMIT, Y_LIMIT, -0.1, Z_HEIGHT]);
+
+% Define waypoints in joint space (predefined poses)
+qHome           = [0 pi/3 -3*pi/2 0 pi/6 0];                 % Home position
+qApproachPick   = [pi/6 pi/3 -7*pi/9 0 pi/6 0];                 % Approach pick
+qPick           = [pi/6 0 -7*pi/9 0 pi/4 0];                 % Pick pose
+qLift           = [pi/6 pi/3 -23*pi/18 0 pi/4 0];                           % Lift after pick
+qApproachPlace  = [-4*pi/6 pi/3 -23*pi/18 0 -pi/6 0];                 % Approach place
+qPlace          = [-4*pi/6 0 -145*pi/180 0 -pi/4 0];                 % Place pose
+
+% Waypoints sequence
+waypoints = [qHome; qApproachPick; qPick; qLift; qApproachPlace; qPlace; qHome];
+
+% Segment durations and time step
+segmentDurations = [3 3 3 5 3 3 ];
+timeStep = 0.05;
+
+% Generate smooth trajectory using trapveltraj
+q_traj = [];
+trajectory_steps = [];
+for k = 1:length(segmentDurations)
+    tPoints = 0:timeStep:segmentDurations(k);
+    qSegment = trapveltraj([waypoints(k,:)', waypoints(k+1,:)'], numel(tPoints))';
+    q_traj = [q_traj; qSegment];
+    trajectory_steps = [trajectory_steps, size(q_traj,1)]; % Track cumulative steps
+end
+
+% Visualization setup
+figure('Name','Smooth Puma Pick and Place');
+show(puma, q_traj(1,:), 'PreservePlot', false, 'Frames', 'off');
+view(60,20); axis equal; hold on;
+
+% --- RECOMMENDED ADDITION TO INCREASE SPACE SIZE ---
+X_LIMIT = 1; % Set X-axis limits from -1m to +1m
+Y_LIMIT = 1; % Set Y-axis limits from -1m to +1m
+Z_HEIGHT = 1.5; % Set Z-axis limits from 0m to +1.5m (above the base)
+
+xlim([-X_LIMIT, X_LIMIT]); 
+ylim([-Y_LIMIT, Y_LIMIT]); 
+zlim([0, Z_HEIGHT]);       % Assuming the robot base is at Z=0
+
+% --- END OF RECOMMENDED ADDITION ---
+
+% Pick/place markers
+pickPos  = [0.45, 0.45, 0.15];
+placePos = [-0.5, -0.5, 0.16];
+% Pick position marker
+plot3(pickPos(1), pickPos(2), pickPos(3), 'ro', ...
+    'MarkerSize', 12, 'LineWidth', 2, 'MarkerFaceColor', 'r');
+text(pickPos(1), pickPos(2), pickPos(3)-0.1, ...  % slightly below
+    'Pick', 'Color', 'r', 'FontWeight', 'bold', 'FontSize', 12, ...
+    'HorizontalAlignment','center');
+
+% Place position marker
+plot3(placePos(1), placePos(2), placePos(3), 'bx', ...
+    'MarkerSize', 12, 'LineWidth', 2, 'MarkerFaceColor', 'b');
+text(placePos(1), placePos(2), placePos(3)-0.1, ...  % slightly below
+    'Place', 'Color', 'b', 'FontWeight', 'bold', 'FontSize', 12, ...
+    'HorizontalAlignment','center');
+
+
+% Object marker (cube)
+h_object = plot3(NaN, NaN, NaN, 'ks','MarkerSize',12,'MarkerFaceColor','g');
+is_carrying = false;
+
+% Step indices for pick/place
+pick_end    = trajectory_steps(2); % End of pick motion
+place_end   = trajectory_steps(5); % End of place motion
+
+% End-effector name
+endEffectorName = puma.BodyNames{end};
+
+disp('Simulation starting...');
+pause(1);
+
+% Animate robot and object
+% --- CORRECTED Animation Loop ---
+
+% Initialize the carrying state outside the loop
+% The 'is_carrying' variable should be initialized to false before the loop.
+is_carrying = false; 
+
+% Animation loop
+for i = 1:size(q_traj, 1)
+    
+    % 1. Move the Robot
+    show(puma, q_traj(i,:), 'PreservePlot', false, 'Frames', 'off');
+    
+    % 2. Update Pick/Place Logic State
+    
+    % Check for the 'Pick' action
+    if i == pick_end
+        disp('*** Picking Object ***');
+        is_carrying = true; % Start carrying
+    end
+    
+    % Check for the 'Place' action
+    if i == place_end
+        disp('*** Placing Object ***');
+        is_carrying = false; % Stop carrying
+    end
+    
+    % 3. Determine and Set Object Position
+    
+    current_object_pos = [NaN, NaN, NaN]; % Default to hide or initialize
+    
+    if is_carrying
+        % Calculate End-Effector Position
+        T_current = getTransform(puma, q_traj(i,:), endEffectorName);
+        % Object position is now the end-effector position
+        current_object_pos = T_current(1:3, 4)'; % Ensure it's a 1x3 row vector
+        
+    elseif i < pick_end 
+        % Not carrying AND before the pick step: object is at pick location
+        current_object_pos = pickPos;
+        
+    elseif i >= place_end 
+        % Not carrying AND at or after the place step: object is at place location
+        current_object_pos = placePos;
+    end
+    
+    % 4. Update the visual object's position
+    if ~isnan(current_object_pos(1))
+        set(h_object, 'XData', current_object_pos(1), ...
+                      'YData', current_object_pos(2), ...
+                      'ZData', current_object_pos(3));
+    end
+    
+    drawnow limitrate;
+end
+
+% You might want to ensure the final position is set after the loop finishes
+set(h_object, 'XData', placePos(1), 'YData', placePos(2), 'ZData', placePos(3));
+disp('Simulation finished. Puma is back at the home position.');
+
+disp('Simulation finished. Puma back at home.');
